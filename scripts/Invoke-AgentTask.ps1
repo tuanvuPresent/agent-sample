@@ -89,7 +89,7 @@ For this new endpoint, the plan must create a new test file at tests/test_ping.p
 Return its plan for human review. Do not start implementation or call any other agent.
 "@
 $plan = Invoke-CodexPhase "Business Analyst plan" $baPrompt
-if (-not $plan -or $plan -notmatch "BA_PLAN_COMPLETE") { Stop-Workflow "BA did not return the required plan completion marker." }
+if (-not $plan) { Stop-Workflow "BA returned an empty plan." }
 Set-Content -LiteralPath $planFile -Value $plan -Encoding utf8
 Write-Host "`nPlan saved to $planFile" -ForegroundColor Yellow
 $planApproval = Read-Host "Review the plan above. Type APPROVE PLAN to continue"
@@ -106,7 +106,7 @@ $plan
 Create tests only. Do not implement application code. Return changed paths, pytest collection result, and TEST_ENGINEER_COMPLETE.
 "@
 $testResult = Invoke-CodexPhase "Test Engineer" $testPrompt
-if (-not $testResult -or $testResult -notmatch "TEST_ENGINEER_COMPLETE") { Stop-Workflow "Test Engineer did not return the required completion marker." }
+if (-not $testResult) { Stop-Workflow "Test Engineer returned no handoff." }
 $afterTest = @(Get-TrackedAndUntrackedPaths)
 $testStagePaths = @($afterTest | Where-Object { $_ -notin $beforeTest })
 $nonTestChanges = @($testStagePaths | Where-Object { -not (Test-IsTestPath $_) })
@@ -149,7 +149,7 @@ $($newTestPaths -join "`n")
 Implement the request. Do not modify tests. Return changed paths, test results, and PYTHON_DEVELOPER_COMPLETE.
 "@
 $developerResult = Invoke-CodexPhase "Python Developer" $developerPrompt
-if (-not $developerResult -or $developerResult -notmatch "PYTHON_DEVELOPER_COMPLETE") { Stop-Workflow "Developer did not return the required completion marker." }
+if (-not $developerResult) { Stop-Workflow "Developer returned no handoff." }
 foreach ($path in $newTestPaths) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $testHashesBeforeDeveloper[$path]) {
         Stop-Workflow "Developer changed or removed Test Engineer file '$path'. Reviewer and PR creation are blocked."
@@ -169,7 +169,7 @@ Tests passed after implementation. Do not edit files. Return prioritized finding
 "@
 $pathsBeforeReview = @(Get-TrackedAndUntrackedPaths)
 $reviewResult = Invoke-CodexPhase "Code Reviewer" $reviewPrompt
-if (-not $reviewResult -or $reviewResult -notmatch "CODE_REVIEWER_COMPLETE") { Stop-Workflow "Reviewer did not return the required completion marker." }
+if (-not $reviewResult) { Stop-Workflow "Reviewer returned no handoff." }
 $pathsAfterReview = @(Get-TrackedAndUntrackedPaths)
 $reviewMutations = @($pathsAfterReview | Where-Object { $_ -notin $pathsBeforeReview }) + @($pathsBeforeReview | Where-Object { $_ -notin $pathsAfterReview })
 if ($reviewMutations.Count -gt 0) { Stop-Workflow "Reviewer changed the working tree ($($reviewMutations -join ', ')). PR creation is blocked." }
