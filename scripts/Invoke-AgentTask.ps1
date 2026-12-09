@@ -85,7 +85,7 @@ $baPrompt = @"
 Delegate this phase to exactly one custom subagent named 'ba'; do not prepare the plan yourself. Task:
 $Task
 
-For this new endpoint, the plan must create a new test file at tests/test_ping.py; the script's test gate requires a newly created test file.
+For this task, the plan must identify a new Python test file under tests/; the script's test gate requires a newly created test file to be collected and executed before Developer.
 Return its plan for human review. Do not start implementation or call any other agent.
 "@
 $plan = Invoke-CodexPhase "Business Analyst plan" $baPrompt
