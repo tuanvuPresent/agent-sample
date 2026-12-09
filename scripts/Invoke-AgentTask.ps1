@@ -114,8 +114,9 @@ if ($nonTestChanges.Count -gt 0) { Stop-Workflow "Test Engineer changed files ou
 $newTestPaths = @()
 foreach ($path in $testStagePaths) {
     if (-not (Test-IsTestPath $path) -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
-    $null = & git ls-files --error-unmatch -- $path 2>$null
-    if ($LASTEXITCODE -ne 0) { $newTestPaths += $path }
+    $trackedPath = @(& git ls-files -- $path)
+    if ($LASTEXITCODE -ne 0) { Stop-Workflow "Could not check whether '$path' is tracked." }
+    if ($trackedPath.Count -eq 0) { $newTestPaths += $path }
 }
 if ($newTestPaths.Count -eq 0) { Stop-Workflow "No new Python test file was created. Developer will not be called." }
 $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
