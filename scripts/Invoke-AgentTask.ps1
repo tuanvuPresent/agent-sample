@@ -17,7 +17,7 @@ function Stop-Workflow([string] $Message) {
 
 function Invoke-CodexPhase([string] $Phase, [string] $Prompt) {
     Write-Host "`n=== $Phase ===" -ForegroundColor Cyan
-    $phaseOutput = & codex exec --sandbox workspace-write $Prompt
+    $phaseOutput = & codex exec --trust --sandbox workspace-write $Prompt
     $exitCode = $LASTEXITCODE
     if ($phaseOutput) { $phaseOutput | ForEach-Object { Write-Host $_ } }
     if ($exitCode -ne 0) { Stop-Workflow "Codex CLI phase '$Phase' exited with code $exitCode." }
@@ -85,6 +85,7 @@ $baPrompt = @"
 Delegate this phase to exactly one custom subagent named 'ba'; do not prepare the plan yourself. Task:
 $Task
 
+For this new endpoint, the plan must create a new test file at tests/test_ping.py; the script's test gate requires a newly created test file.
 Return its plan for human review. Do not start implementation or call any other agent.
 "@
 $plan = Invoke-CodexPhase "Business Analyst plan" $baPrompt
