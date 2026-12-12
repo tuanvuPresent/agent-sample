@@ -104,7 +104,8 @@ function Invoke-ReviewFix([string] $ReviewApiUrl) {
     if ($LASTEXITCODE -ne 0) { Stop-Watcher "Could not inspect the pull request." }
     if ($pr.state -ne "OPEN") { Write-Host "PR is $($pr.state); skipping fixes."; return }
     if ($currentBranch -ne $pr.headRefName) { Stop-Watcher "Checkout '$currentBranch' does not match PR head '$($pr.headRefName)'." }
-    if ((Get-WorkingTreePaths).Count -gt 0) { Stop-Watcher "Working tree is not clean." }
+    $initialPaths = @(Get-WorkingTreePaths)
+    if ($initialPaths.Count -gt 0) { Stop-Watcher "Working tree is not clean." }
 
     $commentJson = ConvertTo-Json -InputObject @($items.ToArray()) -Depth 8
     $task = @"
@@ -180,7 +181,8 @@ Task and comments:
 $task
 "@
     $afterReview = Get-TreeSnapshot
-    if ((Compare-Object ($beforeReview.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) ($afterReview.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })).Count -gt 0) {
+    $reviewTreeChanges = @(Compare-Object ($beforeReview.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) ($afterReview.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }))
+    if ($reviewTreeChanges.Count -gt 0) {
         Stop-Watcher "Reviewer changed the working tree; push is blocked."
     }
     if ($reviewResult -match '(?im)^\s*(P0|P1|critical|high)\b') { Stop-Watcher "Reviewer reported a high-severity finding; push is blocked." }
