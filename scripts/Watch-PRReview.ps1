@@ -4,6 +4,8 @@ param(
     [ValidateRange(1, 2147483647)]
     [int] $PullRequestNumber,
 
+    [string] $CodexExecutable,
+
     [switch] $TrustProjectConfig
 )
 
@@ -22,9 +24,9 @@ function Stop-Watcher([string] $Message) {
 
 function Invoke-CodexPhase([string] $Phase, [string] $Marker, [string] $Prompt) {
     Write-Host "`n=== $Phase ===" -ForegroundColor Cyan
-    $args = @("exec", "--sandbox", "workspace-write")
-    if ($TrustProjectConfig) { $args += "--trust" }
-    $output = & codex @args $Prompt
+    $codexArgs = @("exec", "--sandbox", "workspace-write")
+    if ($TrustProjectConfig) { $codexArgs += "--trust" }
+    $output = & $script:CodexExecutable @codexArgs $Prompt
     $code = $LASTEXITCODE
     if ($output) { $output | ForEach-Object { Write-Host $_ } }
     if ($code -ne 0) { Stop-Watcher "Codex $Phase exited with code $code." }
@@ -171,7 +173,13 @@ $task
     Write-Host "Pushed reviewed changes to PR #$PullRequestNumber. Human code review is still required." -ForegroundColor Green
 }
 
-foreach ($command in @("codex", "python", "gh", "git")) {
+if (-not $CodexExecutable) {
+    $codexCommand = Get-Command codex -ErrorAction SilentlyContinue
+    if ($codexCommand) { $CodexExecutable = $codexCommand.Source }
+}
+if (-not $CodexExecutable -or -not (Test-Path -LiteralPath $CodexExecutable -PathType Leaf)) { Stop-Watcher "Codex CLI executable could not be located." }
+$script:CodexExecutable = $CodexExecutable
+foreach ($command in @("python", "gh", "git")) {
     if (-not (Get-Command $command -ErrorAction SilentlyContinue)) { Stop-Watcher "Required command '$command' is unavailable." }
 }
 if (-not $TrustProjectConfig) { Stop-Watcher "Review and trust this checkout, then pass -TrustProjectConfig to load repository agents." }

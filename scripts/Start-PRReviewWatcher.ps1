@@ -13,7 +13,15 @@ Set-Location $repoRoot
 $taskName = "Codex-PRReviewWatcher-$PullRequestNumber"
 $watchScript = Join-Path $repoRoot "scripts/Watch-PRReview.ps1"
 $powerShell = Join-Path $PSHOME "pwsh.exe"
-$arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$watchScript`" -PullRequestNumber $PullRequestNumber -TrustProjectConfig"
+$codexCommand = Get-Command codex -ErrorAction SilentlyContinue
+if ($codexCommand) { $codexExecutable = $codexCommand.Source }
+else {
+    $codexCandidate = Get-ChildItem -Path (Join-Path $env:ProgramFiles "WindowsApps/OpenAI.Codex_*_x64__*/app/resources/codex.exe") -File -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($codexCandidate) { $codexExecutable = $codexCandidate.FullName }
+}
+if (-not $codexExecutable) { throw "Codex CLI could not be located. Add it to PATH before starting the watcher." }
+$arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$watchScript`" -PullRequestNumber $PullRequestNumber -CodexExecutable `"$codexExecutable`" -TrustProjectConfig"
 $action = New-ScheduledTaskAction -Execute $powerShell -Argument $arguments -WorkingDirectory $repoRoot
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
