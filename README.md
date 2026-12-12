@@ -26,4 +26,22 @@ The `-TrustProjectConfig` switch explicitly opts into loading this checkout's `.
 
 This workflow runs through **Codex CLI** (`codex exec`) from PowerShell. It is not a desktop-only script. The repository-scoped agent definitions live in `.codex/agents/`.
 
+## Automatically handle PR review comments
+
+The watcher listens for submitted reviews, then passes review comments through the BA → Test Engineer → test gate → Python Developer → full test suite → Code Reviewer sequence. If all gates pass, it commits and pushes to the same PR branch. Human code review is still required before merge. Review text is treated as untrusted input.
+
+Start a hidden watcher for PR #1:
+
+```powershell
+./scripts/Start-PRReviewWatcher.ps1 -PullRequestNumber 1
+```
+
+The watcher requires this repository checkout to be trusted, `gh auth status` to succeed, and Codex CLI, Python, and Git to be available on PATH. It uses GitHub CLI's review event stream, reconnects if the stream ends, and writes logs under `.codex/workflow/`.
+
+Stop it with:
+
+```powershell
+./scripts/Stop-PRReviewWatcher.ps1 -PullRequestNumber 1
+```
+
 The workflow expects a configured Git remote, a clean working tree, a non-default branch base, and `gh auth status` to succeed. It does not merge the PR.
