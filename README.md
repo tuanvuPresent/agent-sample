@@ -36,7 +36,7 @@ Start a hidden watcher for PR #1:
 ./scripts/Start-PRReviewWatcher.ps1 -PullRequestNumber 1
 ```
 
-The watcher requires this repository checkout to be trusted, `gh auth status` to succeed, and Codex CLI, Python, and Git to be available on PATH. It uses GitHub CLI's review event stream, reconnects if the stream ends, and writes logs under `.codex/workflow/`.
+The watcher installs as a Windows Scheduled Task for the current user, starts now and again at sign-in, and writes logs under `.codex/workflow/`. It requires this repository checkout to be trusted, `gh auth status` to succeed, and Codex CLI, Python, and Git to be available on PATH. It uses GitHub CLI's review event stream and reconnects if the stream ends.
 
 Stop it with:
 

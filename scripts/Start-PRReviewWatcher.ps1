@@ -10,23 +10,15 @@ $repoRoot = (& git rev-parse --show-toplevel 2>$null)
 if ($LASTEXITCODE -ne 0 -or -not $repoRoot) { throw "Run this script inside a Git checkout." }
 Set-Location $repoRoot
 
-$stateDir = Join-Path $repoRoot ".codex/workflow"
-New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
-$pidFile = Join-Path $stateDir "pr-review-watcher-$PullRequestNumber.pid"
-if (Test-Path -LiteralPath $pidFile) {
-    $existingId = [int](Get-Content -LiteralPath $pidFile -Raw)
-    if (Get-Process -Id $existingId -ErrorAction SilentlyContinue) {
-        Write-Host "PR #$PullRequestNumber watcher is already running (PID $existingId)."
-        exit 0
-    }
-    Remove-Item -LiteralPath $pidFile -Force
-}
-
+$taskName = "Codex-PRReviewWatcher-$PullRequestNumber"
 $watchScript = Join-Path $repoRoot "scripts/Watch-PRReview.ps1"
-$stdoutLog = Join-Path $stateDir "pr-review-watcher-$PullRequestNumber.log"
-$stderrLog = Join-Path $stateDir "pr-review-watcher-$PullRequestNumber-error.log"
-$arguments = "-ExecutionPolicy Bypass -NoProfile -File `"$watchScript`" -PullRequestNumber $PullRequestNumber -TrustProjectConfig"
-$process = Start-Process -FilePath "powershell.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog
-Set-Content -LiteralPath $pidFile -Value $process.Id -Encoding ascii
-Write-Host "Started hidden watcher for PR #$PullRequestNumber (PID $($process.Id))."
-Write-Host "Log: $stdoutLog"
+$powerShell = Join-Path $PSHOME "pwsh.exe"
+$arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$watchScript`" -PullRequestNumber $PullRequestNumber -TrustProjectConfig"
+$action = New-ScheduledTaskAction -Execute $powerShell -Argument $arguments -WorkingDirectory $repoRoot
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
+$principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Description "Watch PR #$PullRequestNumber reviews and run gated automated fixes." -Force | Out-Null
+Start-ScheduledTask -TaskName $taskName
+Write-Host "Installed and started scheduled watcher '$taskName'. It will restart at sign-in."
+Write-Host "Log: $(Join-Path $repoRoot ".codex/workflow/pr-review-watcher-$PullRequestNumber.log")"

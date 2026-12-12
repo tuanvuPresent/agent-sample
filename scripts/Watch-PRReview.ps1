@@ -9,6 +9,12 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+$repoRoot = (& git rev-parse --show-toplevel 2>$null)
+if ($LASTEXITCODE -ne 0 -or -not $repoRoot) { throw "Run this script inside a Git checkout." }
+Set-Location $repoRoot
+$logDirectory = Join-Path $repoRoot ".codex/workflow"
+New-Item -ItemType Directory -Force -Path $logDirectory | Out-Null
+try { Start-Transcript -Path (Join-Path $logDirectory "pr-review-watcher-$PullRequestNumber.log") -Append | Out-Null } catch { }
 
 function Stop-Watcher([string] $Message) {
     throw "PR review automation stopped: $Message"
@@ -162,9 +168,6 @@ $task
     Write-Host "Pushed reviewed changes to PR #$PullRequestNumber. Human code review is still required." -ForegroundColor Green
 }
 
-$repoRoot = (& git rev-parse --show-toplevel 2>$null)
-if ($LASTEXITCODE -ne 0 -or -not $repoRoot) { Stop-Watcher "Run this script inside a Git checkout." }
-Set-Location $repoRoot
 foreach ($command in @("codex", "python", "gh", "git")) {
     if (-not (Get-Command $command -ErrorAction SilentlyContinue)) { Stop-Watcher "Required command '$command' is unavailable." }
 }

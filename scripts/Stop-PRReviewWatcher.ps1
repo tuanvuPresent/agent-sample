@@ -8,9 +8,9 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $repoRoot = (& git rev-parse --show-toplevel 2>$null)
 if ($LASTEXITCODE -ne 0 -or -not $repoRoot) { throw "Run this script inside a Git checkout." }
-$pidFile = Join-Path $repoRoot ".codex/workflow/pr-review-watcher-$PullRequestNumber.pid"
-if (-not (Test-Path -LiteralPath $pidFile)) { Write-Host "No watcher PID file for PR #$PullRequestNumber."; exit 0 }
-$watcherId = [int](Get-Content -LiteralPath $pidFile -Raw)
-Stop-Process -Id $watcherId -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath $pidFile -Force
-Write-Host "Stopped watcher for PR #$PullRequestNumber."
+$taskName = "Codex-PRReviewWatcher-$PullRequestNumber"
+$task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+if (-not $task) { Write-Host "No scheduled watcher for PR #$PullRequestNumber."; exit 0 }
+Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+Write-Host "Stopped and removed scheduled watcher for PR #$PullRequestNumber."
