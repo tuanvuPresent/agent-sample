@@ -65,7 +65,10 @@ function Invoke-ReviewFix([string] $ReviewApiUrl) {
     $reviewCommentsUrl = "repos/$repo/pulls/$PullRequestNumber/reviews/$reviewId/comments"
     $comments = @(& gh api $reviewCommentsUrl | ConvertFrom-Json)
     if ($LASTEXITCODE -ne 0) { Stop-Watcher "Could not read inline review comments." }
-    $items = @($comments | Where-Object { -not $_.in_reply_to_id } | ForEach-Object {
+    $items = @($comments | Where-Object {
+        $replyProperty = $_.PSObject.Properties["in_reply_to_id"]
+        -not $replyProperty -or -not $replyProperty.Value
+    } | ForEach-Object {
         [ordered]@{ path = $_.path; line = $_.line; author = $_.user.login; body = $_.body }
     })
     if ($review.body) { $items += [ordered]@{ path = "(review summary)"; line = $null; author = $review.user.login; body = $review.body } }

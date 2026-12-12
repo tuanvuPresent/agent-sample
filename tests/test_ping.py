@@ -20,3 +20,8 @@ class TestPing:
         ping_response = schema["components"]["schemas"]["PingResponse"]
         assert ping_response["properties"]["status"]["type"] == "boolean"
         assert ping_response["properties"]["msg"]["type"] == "string"
+
+    def test_ping_response_model_is_in_schema_module(self) -> None:
+        ping_route = next(route for route in app.routes if getattr(route, "path", None) == "/ping")
+
+        assert ping_route.response_model.__module__ == "app.schemas"

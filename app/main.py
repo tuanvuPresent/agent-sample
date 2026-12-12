@@ -1,14 +1,10 @@
 """Application entry point for the FastAPI sample."""
 
 from fastapi import FastAPI
-from pydantic import BaseModel
+
+from app.schemas import PingResponse
 
 app = FastAPI(title="FastAPI Agent Workflow Starter")
-
-
-class PingResponse(BaseModel):
-    status: bool
-    msg: str
 
 
 @app.get("/health", tags=["health"])
