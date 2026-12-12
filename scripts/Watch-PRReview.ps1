@@ -182,9 +182,12 @@ while ($true) {
     & gh event listen --follow --resource $prUrl --event com.github.pull_request.review.submitted.v1 --jq '{apiUrl: .data.api_url}' 2>&1 |
         ForEach-Object {
             try {
-                $event = [string]$_ | ConvertFrom-Json -ErrorAction Stop
-                if ($event.apiUrl) { Invoke-ReviewFix ([string]$event.apiUrl) }
-                else { Write-Host ([string]$_) }
+                $line = [string]$_
+                if ($line.TrimStart().StartsWith("{")) {
+                    $event = $line | ConvertFrom-Json -ErrorAction Stop
+                    if ($event.apiUrl) { Invoke-ReviewFix ([string]$event.apiUrl) }
+                }
+                else { Write-Host $line }
             }
             catch { Write-Host ([string]$_) }
         }
