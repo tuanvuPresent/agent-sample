@@ -19,10 +19,10 @@ The health endpoint is `GET http://127.0.0.1:8000/health` and returns `{"status"
 From a clean Git branch with Codex CLI, Python, Git, and GitHub CLI (`gh`) installed and authenticated:
 
 ```powershell
-./scripts/Invoke-AgentTask.ps1 -Task "Describe the requested change"
+./scripts/Invoke-AgentTask.ps1 -Task "Describe the requested change" -TrustProjectConfig
 ```
 
-The script first asks the BA agent to prepare a plan, prints it, and waits for the exact response `APPROVE PLAN`. It then calls Test Engineer and checks that a new test file exists and pytest can collect tests before it calls Python Developer. After development it runs the test suite, calls Code Reviewer, and creates a PR. It stops after printing the PR URL so a person can review the code.
+The `-TrustProjectConfig` switch explicitly opts into loading this checkout's `.codex/agents` configuration. The script asks the BA for a plan and waits for `APPROVE PLAN`, then requires phase completion markers and validates new tests before calling Python Developer. It runs the full suite, calls Code Reviewer, creates a PR, and waits for `APPROVE CODE`.
 
 This workflow runs through **Codex CLI** (`codex exec`) from PowerShell. It is not a desktop-only script. The repository-scoped agent definitions live in `.codex/agents/`.
 

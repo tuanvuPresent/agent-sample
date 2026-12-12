@@ -4,7 +4,8 @@ param(
     [ValidateNotNullOrEmpty()]
     [string] $Task,
 
-    [string] $BaseBranch = "main"
+    [string] $BaseBranch = "main",
+    [switch] $TrustProjectConfig
 )
 
 Set-StrictMode -Version Latest
@@ -15,13 +16,17 @@ function Stop-Workflow([string] $Message) {
     exit 1
 }
 
-function Invoke-CodexPhase([string] $Phase, [string] $Prompt) {
+function Invoke-CodexPhase([string] $Phase, [string] $Prompt, [string] $CompletionMarker) {
     Write-Host "`n=== $Phase ===" -ForegroundColor Cyan
-    $phaseOutput = & codex exec --trust --sandbox workspace-write $Prompt
+    $codexArgs = @("exec", "--sandbox", "workspace-write")
+    if ($TrustProjectConfig) { $codexArgs += "--trust" }
+    $phaseOutput = & codex @codexArgs $Prompt
     $exitCode = $LASTEXITCODE
     if ($phaseOutput) { $phaseOutput | ForEach-Object { Write-Host $_ } }
     if ($exitCode -ne 0) { Stop-Workflow "Codex CLI phase '$Phase' exited with code $exitCode." }
-    return ($phaseOutput -join "`n")
+    $result = $phaseOutput -join "`n"
+    if ($result -notmatch [regex]::Escape($CompletionMarker)) { Stop-Workflow "$Phase handoff omitted required marker '$CompletionMarker'." }
+    return $result
 }
 
 function Get-TrackedAndUntrackedPaths {
@@ -61,6 +66,7 @@ Set-Location $repoRoot
 if (-not (Get-Command codex -ErrorAction SilentlyContinue)) { Stop-Workflow "Codex CLI ('codex') is not installed or not on PATH." }
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) { Stop-Workflow "Python is not installed or not on PATH." }
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { Stop-Workflow "GitHub CLI ('gh') is not installed or not on PATH." }
+if (-not $TrustProjectConfig) { Stop-Workflow "Review and trust this checkout first, then rerun with -TrustProjectConfig to load repository-scoped agents." }
 
 $null = & gh auth status 2>&1
 if ($LASTEXITCODE -ne 0) { Stop-Workflow "GitHub CLI is not authenticated. Run 'gh auth login' first." }
@@ -85,10 +91,10 @@ $baPrompt = @"
 Delegate this phase to exactly one custom subagent named 'ba'; do not prepare the plan yourself. Task:
 $Task
 
-For this new endpoint, the plan must create a new test file at tests/test_ping.py; the script's test gate requires a newly created test file.
-Return its plan for human review. Do not start implementation or call any other agent.
+Include a new Python test file under tests for the requested behavior; the script verifies that a new test file exists and is runnable.
+Return its plan for human review. End with BA_PLAN_COMPLETE. Do not start implementation or call any other agent.
 "@
-$plan = Invoke-CodexPhase "Business Analyst plan" $baPrompt
+$plan = Invoke-CodexPhase "Business Analyst plan" $baPrompt "BA_PLAN_COMPLETE"
 if (-not $plan) { Stop-Workflow "BA returned an empty plan." }
 Set-Content -LiteralPath $planFile -Value $plan -Encoding utf8
 Write-Host "`nPlan saved to $planFile" -ForegroundColor Yellow
@@ -103,9 +109,9 @@ Task: $Task
 Approved plan:
 $plan
 
-Create tests only. Do not implement application code. Return changed paths, pytest collection result, and TEST_ENGINEER_COMPLETE.
+Create a new Python test file under tests that covers the task's acceptance criteria. Do not implement application code. Return changed paths, pytest collection result, and TEST_ENGINEER_COMPLETE.
 "@
-$testResult = Invoke-CodexPhase "Test Engineer" $testPrompt
+$testResult = Invoke-CodexPhase "Test Engineer" $testPrompt "TEST_ENGINEER_COMPLETE"
 if (-not $testResult) { Stop-Workflow "Test Engineer returned no handoff." }
 $afterTest = @(Get-TrackedAndUntrackedPaths)
 $testStagePaths = @($afterTest | Where-Object { $_ -notin $beforeTest })
@@ -149,7 +155,7 @@ $($newTestPaths -join "`n")
 
 Implement the request. Do not modify tests. Return changed paths, test results, and PYTHON_DEVELOPER_COMPLETE.
 "@
-$developerResult = Invoke-CodexPhase "Python Developer" $developerPrompt
+$developerResult = Invoke-CodexPhase "Python Developer" $developerPrompt "PYTHON_DEVELOPER_COMPLETE"
 if (-not $developerResult) { Stop-Workflow "Developer returned no handoff." }
 foreach ($path in $newTestPaths) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $testHashesBeforeDeveloper[$path]) {
@@ -169,7 +175,7 @@ $plan
 Tests passed after implementation. Do not edit files. Return prioritized findings with file/line evidence and CODE_REVIEWER_COMPLETE.
 "@
 $pathsBeforeReview = @(Get-TrackedAndUntrackedPaths)
-$reviewResult = Invoke-CodexPhase "Code Reviewer" $reviewPrompt
+$reviewResult = Invoke-CodexPhase "Code Reviewer" $reviewPrompt "CODE_REVIEWER_COMPLETE"
 if (-not $reviewResult) { Stop-Workflow "Reviewer returned no handoff." }
 $pathsAfterReview = @(Get-TrackedAndUntrackedPaths)
 $reviewMutations = @($pathsAfterReview | Where-Object { $_ -notin $pathsBeforeReview }) + @($pathsBeforeReview | Where-Object { $_ -notin $pathsAfterReview })
