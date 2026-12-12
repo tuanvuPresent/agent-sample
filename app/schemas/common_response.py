@@ -1,4 +1,4 @@
-"""Pydantic models used by API endpoints."""
+"""Common response models shared by API endpoints."""
 
 from pydantic import BaseModel
 
