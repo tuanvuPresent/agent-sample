@@ -179,11 +179,14 @@ $prUrl = (& gh pr view $PullRequestNumber --json url --jq .url).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $prUrl) { Stop-Watcher "Could not locate PR #$PullRequestNumber." }
 Write-Host "Watching $prUrl for submitted reviews. Stop with Ctrl+C."
 while ($true) {
-    & gh event listen --follow --resource $prUrl --event com.github.pull_request.review.submitted.v1 --jq .data.api_url |
+    & gh event listen --follow --resource $prUrl --event com.github.pull_request.review.submitted.v1 --jq '{apiUrl: .data.api_url}' 2>&1 |
         ForEach-Object {
-            if (-not $_) { return }
-            try { Invoke-ReviewFix ([string]$_) }
-            catch { Write-Error $_; Write-Host "Watcher remains active; this review was not pushed." -ForegroundColor Red }
+            try {
+                $event = [string]$_ | ConvertFrom-Json -ErrorAction Stop
+                if ($event.apiUrl) { Invoke-ReviewFix ([string]$event.apiUrl) }
+                else { Write-Host ([string]$_) }
+            }
+            catch { Write-Host ([string]$_) }
         }
     Write-Host "Review event stream ended; reconnecting in five seconds."
     Start-Sleep -Seconds 5
