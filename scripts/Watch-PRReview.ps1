@@ -22,6 +22,13 @@ function Stop-Watcher([string] $Message) {
     throw "PR review automation stopped: $Message"
 }
 
+function Get-OptionalProperty($Object, [string] $Name, $Default = $null) {
+    if ($null -eq $Object) { return $Default }
+    $property = $Object.PSObject.Properties[$Name]
+    if ($property) { return $property.Value }
+    return $Default
+}
+
 function Invoke-CodexPhase([string] $Phase, [string] $Marker, [string] $Prompt) {
     Write-Host "`n=== $Phase ===" -ForegroundColor Cyan
     $codexArgs = @("exec", "--sandbox", "workspace-write")
@@ -68,12 +75,20 @@ function Invoke-ReviewFix([string] $ReviewApiUrl) {
     $comments = @(& gh api $reviewCommentsUrl | ConvertFrom-Json)
     if ($LASTEXITCODE -ne 0) { Stop-Watcher "Could not read inline review comments." }
     $items = @($comments | Where-Object {
-        $replyProperty = $_.PSObject.Properties["in_reply_to_id"]
-        -not $replyProperty -or -not $replyProperty.Value
+        -not (Get-OptionalProperty $_ "in_reply_to_id")
     } | ForEach-Object {
-        [ordered]@{ path = $_.path; line = $_.line; author = $_.user.login; body = $_.body }
+        [ordered]@{
+            path = Get-OptionalProperty $_ "path" "(unknown file)"
+            line = Get-OptionalProperty $_ "line"
+            author = Get-OptionalProperty (Get-OptionalProperty $_ "user") "login" "unknown"
+            body = Get-OptionalProperty $_ "body" ""
+        }
     })
-    if ($review.body) { $items += [ordered]@{ path = "(review summary)"; line = $null; author = $review.user.login; body = $review.body } }
+    $reviewBody = Get-OptionalProperty $review "body"
+    if ($reviewBody) {
+        $reviewUser = Get-OptionalProperty (Get-OptionalProperty $review "user") "login" "unknown"
+        $items += [ordered]@{ path = "(review summary)"; line = $null; author = $reviewUser; body = $reviewBody }
+    }
     if ($items.Count -eq 0) { Write-Host "Review has no actionable comments."; return }
 
     $currentBranch = (& git branch --show-current).Trim()
